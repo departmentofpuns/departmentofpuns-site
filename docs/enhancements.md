@@ -32,6 +32,10 @@ This is a working list, not a promise or a schedule. Check an item when it is li
 
 ## Pun-dent review desk
 
+- [ ] Add a **Check for duplicates** button to `/review`
+  - Run a read-only, case-insensitive SQL scan against the current environment's `PUNS_DB`. Rank exact matches first, followed by likely rewordings.
+  - Show both puns side by side so the reviewer can decide whether to edit or remove either one.
+  - Test in Preview with an exact copy, a reworded copy, and unrelated puns with similar setups. Run the same query locally against the 213-pun export and verify that it surfaces all three known duplicate pairs.
 - [x] Add a protected way to create a new topic while reviewing a pun
 - [x] Allow the topic of a published pun to be corrected
 - [ ] Add a confirmation before unpublishing a pun
