@@ -31,8 +31,11 @@
     .notice.success { color:#1b633b; }
     .hidden { display:none; }
     #turnstile-container { min-height:65px; margin-top:1rem; }
-    .topline { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+    .topline { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; }
     .topline button { margin:0; }
+    .topline a { color:var(--green); }
+    .duplicates { margin-top:1rem; }
+    .duplicates li { margin-bottom:.65rem; white-space:pre-wrap; overflow-wrap:anywhere; }
     .search-controls { display:flex; gap:.5rem; align-items:end; }
     .search-controls input { margin-top:.35rem; }
     .search-controls button { flex:none; margin:0 0 .05rem; }
@@ -62,6 +65,7 @@
     <section id="review-panel" class="hidden">
       <div class="topline">
         <p id="review-summary" class="meta"></p>
+        <a href="/review-duplicates">Scan for duplicates</a>
         <button id="sign-out" class="secondary" type="button">Sign out</button>
       </div>
       <form id="search-form">
@@ -319,7 +323,41 @@
         decline.type = "button";
         decline.className = "secondary decline";
         decline.textContent = "Decline";
-        reviewActions.append(approve, decline);
+        const checkDuplicates = document.createElement("button");
+        checkDuplicates.type = "button";
+        checkDuplicates.className = "secondary";
+        checkDuplicates.textContent = "Check this submission";
+        const duplicateResults = document.createElement("div");
+        duplicateResults.className = "duplicates";
+        duplicateResults.setAttribute("aria-live", "polite");
+        checkDuplicates.addEventListener("click", async () => {
+          checkDuplicates.disabled = true;
+          duplicateResults.textContent = "Checking published puns…";
+          try {
+            const response = await fetch(`/api/review/duplicates?submissionId=${submission.submission_id}`);
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Duplicate check could not finish.");
+            if (!result.matches.length) {
+              duplicateResults.textContent = "No similar published puns found.";
+              return;
+            }
+            const heading = document.createElement("strong");
+            heading.textContent = "Potential duplicates";
+            const matches = document.createElement("ul");
+            for (const match of result.matches) {
+              const item = document.createElement("li");
+              const score = match.exact_match ? "Exact match" : `${(match.similarity * 100).toFixed(1)}% similarity`;
+              item.textContent = `Pun #${match.pun_id_2} · ${score}\n${match.pun_2}`;
+              matches.append(item);
+            }
+            duplicateResults.replaceChildren(heading, matches);
+          } catch (error) {
+            duplicateResults.textContent = error.message || "Duplicate check could not finish.";
+          } finally {
+            checkDuplicates.disabled = false;
+          }
+        });
+        reviewActions.append(approve, decline, checkDuplicates, duplicateResults);
         const saveEdit = document.createElement("button");
         saveEdit.type = "button";
         saveEdit.className = "hidden";

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Scan for Duplicates · Department of Puns</title>
+  <style>
+    :root { --ink:#172522; --green:#1b3b36; --gold:#d6a727; --paper:#fffdf7; --line:#d7dfda; --red:#9d1b16; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font-family:Georgia, "Times New Roman", serif; line-height:1.55; }
+    header { background:var(--green); color:white; padding:2rem 1.5rem; text-align:center; }
+    header a { color:#f7e7a9; }
+    h1 { margin:.35rem 0 0; font-size:clamp(2rem, 6vw, 3.2rem); line-height:1.1; }
+    main { max-width:56rem; margin:0 auto; padding:2rem 1.5rem 4rem; }
+    button { border:1px solid var(--green); border-radius:999px; background:var(--green); color:white; cursor:pointer; font:inherit; padding:.55rem 1rem; }
+    button:disabled { opacity:.65; cursor:default; }
+    button:focus-visible { outline:2px solid var(--green); outline-offset:3px; }
+    .retire { border-color:var(--red); background:white; color:var(--red); }
+    .confirm { background:var(--red); border-color:var(--red); }
+    .secondary { background:white; color:var(--green); }
+    .meta, .notice { color:#536760; font-family:Arial,sans-serif; font-size:.9rem; }
+    .notice.error { color:var(--red); }
+    .pair { margin-top:1rem; padding:1.25rem; border:1px solid var(--line); border-left:5px solid var(--gold); border-radius:8px; background:white; }
+    .pair h2, .pair h3 { margin:0; font-size:1rem; }
+    .pair-columns { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:1rem; margin-top:.8rem; }
+    .candidate { display:flex; flex-direction:column; align-items:flex-start; gap:.65rem; padding:1rem; border:1px solid var(--line); border-radius:6px; }
+    .candidate p { flex:1; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    dialog { width:min(32rem, calc(100% - 2rem)); padding:1.5rem; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
+    dialog::backdrop { background:rgba(23,37,34,.55); }
+    dialog h2 { margin:0; }
+    dialog textarea { display:block; width:100%; min-height:5rem; margin:.35rem 0 1rem; padding:.65rem; font:inherit; resize:vertical; }
+    @media (max-width:36rem) { .pair-columns { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/review">← Back to the review desk</a>
+    <h1>Scan for duplicates</h1>
+  </header>
+  <main>
+    <button id="scan" type="button">Run scan again</button>
+    <p id="scan-status" class="notice" role="status"></p>
+    <div id="results"></div>
+  </main>
+  <dialog id="retire-dialog" aria-labelledby="retire-title">
+    <form id="retire-form">
+      <h2 id="retire-title">Retire pun</h2>
+      <p id="retire-text"></p>
+      <label for="retire-note">Private reviewer note (optional)</label>
+      <textarea id="retire-note" maxlength="500"></textarea>
+      <button id="confirm-retire" class="confirm" type="submit">Retire pun</button>
+      <button id="cancel-retire" class="secondary" type="button">Cancel</button>
+      <p id="retire-status" class="notice error" role="status"></p>
+    </form>
+  </dialog>
+  <script>
+    const scanButton = document.querySelector("#scan");
+    const scanStatus = document.querySelector("#scan-status");
+    const results = document.querySelector("#results");
+    const dialog = document.querySelector("#retire-dialog");
+    const note = document.querySelector("#retire-note");
+    const confirmRetire = document.querySelector("#confirm-retire");
+    const cancelRetire = document.querySelector("#cancel-retire");
+    const retireStatus = document.querySelector("#retire-status");
+    let selectedPunId;
+
+    function candidate(punId, text, otherPunId) {
+      const card = document.createElement("section");
+      card.className = "candidate";
+      const heading = document.createElement("h3");
+      heading.textContent = `Pun #${punId}`;
+      const pun = document.createElement("p");
+      pun.textContent = text;
+      const retire = document.createElement("button");
+      retire.type = "button";
+      retire.className = "retire";
+      retire.textContent = "Retire pun";
+      retire.setAttribute("aria-label", `Retire pun #${punId}`);
+      retire.addEventListener("click", () => {
+        selectedPunId = punId;
+        document.querySelector("#retire-title").textContent = `Retire pun #${punId}?`;
+        document.querySelector("#retire-text").textContent = text;
+        note.value = `Duplicate of pun #${otherPunId}.`;
+        retireStatus.textContent = "";
+        dialog.showModal();
+      });
+      card.append(heading, pun, retire);
+      return card;
+    }
+
+    async function scan() {
+      scanButton.disabled = true;
+      results.replaceChildren();
+      scanStatus.classList.remove("error");
+      scanStatus.textContent = "Scanning published puns…";
+      try {
+        const response = await fetch("/api/review/duplicates");
+        if (response.status === 401) throw new Error("Sign in at the review desk, then return to the scan.");
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "The scan could not finish.");
+        for (const match of result.matches) {
+          const pair = document.createElement("article");
+          pair.className = "pair";
+          const heading = document.createElement("h2");
+          heading.textContent = match.exact_match ? "Exact match" : `${(match.similarity * 100).toFixed(1)}% similarity`;
+          const columns = document.createElement("div");
+          columns.className = "pair-columns";
+          columns.append(
+            candidate(match.pun_id_1, match.pun_1, match.pun_id_2),
+            candidate(match.pun_id_2, match.pun_2, match.pun_id_1),
+          );
+          pair.append(heading, columns);
+          results.append(pair);
+        }
+        const count = result.matches.length;
+        scanStatus.textContent = count
+          ? `Showing ${count === 1 ? "1 potential duplicate pair" : `${count} potential duplicate pairs`}.`
+          : "No similar published puns found.";
+      } catch (error) {
+        scanStatus.classList.add("error");
+        scanStatus.textContent = error.message || "The scan could not finish.";
+      } finally {
+        scanButton.disabled = false;
+      }
+    }
+
+    document.querySelector("#retire-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      confirmRetire.disabled = true;
+      cancelRetire.disabled = true;
+      retireStatus.textContent = "Retiring pun…";
+      try {
+        const response = await fetch("/api/review/duplicates", {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ punId: selectedPunId, reviewerNote: note.value }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "The pun could not be retired.");
+        dialog.close();
+        await scan();
+        scanStatus.textContent = `${result.message} ${scanStatus.textContent}`;
+        scanButton.focus();
+      } catch (error) {
+        retireStatus.textContent = error.message || "The pun could not be retired.";
+      } finally {
+        confirmRetire.disabled = false;
+        cancelRetire.disabled = false;
+      }
+    });
+    cancelRetire.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("cancel", (event) => {
+      if (confirmRetire.disabled) event.preventDefault();
+    });
+    scanButton.addEventListener("click", scan);
+    scan();
+  </script>
+</body>
+</html>
