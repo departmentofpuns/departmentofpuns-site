@@ -28,6 +28,7 @@ export async function onRequestGet({ request, env }) {
   const pairCondition = checkingSubmission
     ? "a.pun_id IS NULL AND b.pun_id IS NOT NULL"
     : "a.pun_id < b.pun_id";
+  const similarityCondition = checkingSubmission ? "s.similarity >= 0.35" : "s.similarity > 0.5";
   const { results } = await db.prepare(
     `WITH RECURSIVE
     candidates AS (
@@ -71,7 +72,7 @@ export async function onRequestGet({ request, env }) {
     FROM scored AS s
     JOIN normalized AS a ON a.submission_id = s.id1
     JOIN normalized AS b ON b.submission_id = s.id2
-    WHERE s.similarity >= 0.35
+    WHERE ${similarityCondition}
     ORDER BY exact_match DESC, s.similarity DESC, a.submission_id, b.submission_id
     LIMIT ?`,
   ).bind(submissionId, checkingSubmission ? 5 : 25).all();
